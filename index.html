@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#0b1220">
   <link rel="manifest" href="manifest.json">
-  <title>TravelRadar v2.5.58</title>
+  <title>TravelRadar v2.5.59</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <script>
     // v2.5.56 diagnostic: the browser's default "Script error." message
@@ -379,7 +379,7 @@ button{
 
 </head>
 <body>
-<header><div><h1><span class="brandMark">✦</span>TravelRadar</h1><div class="muted" style="color:#cbd5e1">Discover places worth saving ✨</div></div><span class="badge">v2.5.58</span></header>
+<header><div><h1><span class="brandMark">✦</span>TravelRadar</h1><div class="muted" style="color:#cbd5e1">Discover places worth saving ✨</div></div><span class="badge">v2.5.59</span></header>
 <main>
   <section class="card reel-url-card">
     <input id="url" class="input" placeholder="Paste Instagram or Facebook Reel URL…">
@@ -522,7 +522,7 @@ button{
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="anonymous"></script>
 <script>
 const KEY='travelradar_v1_places';
-const VERSION='v2.5.58';
+const VERSION='v2.5.59';
 window.TRAVELRADAR_AI_PROXY='https://travelradar-ai.alexandru1-moldovan.workers.dev';
 let cat='All', user=null, map, markers=[];
 let lastRenderedShownIds='';
@@ -683,6 +683,11 @@ let lastRenderedSearch='';
 
 
 function save(){localStorage.setItem(KEY,JSON.stringify(places));render()}
+// Explicit bridge for the visit-review module (avoids relying on cross-script lexical scope).
+window.travelRadarVisitBridge={
+  findPin(id){return places.find(p=>String(p.id)===String(id))||null;},
+  persist(){localStorage.setItem(KEY,JSON.stringify(places));lastRenderedSearch=null;render();}
+};
 
 // =====================================================
 // LOCAL JSON BACKUP / RESTORE
@@ -3421,10 +3426,11 @@ button.secondary,
   const labels=['','Poor','Below average','Good','Very good','Excellent'];
 
   window.openVisitReview=function(id){
-    const pin=places.find(p=>String(p.id)===String(id));
+    const pin=window.travelRadarVisitBridge?.findPin(id);
     if(!pin)return;
     activePinId=String(id);
-    selectedRating=Number.isInteger(Number(pin.visitRating)) ? Number(pin.visitRating) : null;
+    selectedRating=(Number.isInteger(Number(pin.visitRating)) && Number(pin.visitRating)>=1 && Number(pin.visitRating)<=5)
+      ? Number(pin.visitRating) : null;
     document.getElementById('trVisitPlaceName').textContent=pin.location||pin.title||'Saved place';
     document.getElementById('trVisitVisited').checked=!!pin.visited;
     document.getElementById('trVisitNotes').value=pin.visitNotes||'';
@@ -3455,7 +3461,7 @@ button.secondary,
   }
 
   window.saveVisitReview=function(){
-    const pin=places.find(p=>String(p.id)===String(activePinId));
+    const pin=window.travelRadarVisitBridge?.findPin(activePinId);
     if(!pin)return;
     const visited=document.getElementById('trVisitVisited').checked;
     const notes=String(document.getElementById('trVisitNotes').value||'').trim();
@@ -3467,9 +3473,8 @@ button.secondary,
     pin.visitNotes=notes;
     pin.visitedAt=visited ? (pin.visitedAt||new Date().toISOString()) : null;
     closeVisitReview();
-    // Force the existing renderer to refresh card and map-popup review details.
-    lastRenderedSearch=null;
-    save();
+    // Persist through the app bridge and refresh cards + map markers/popups.
+    window.travelRadarVisitBridge.persist();
   };
 
   document.addEventListener('keydown',event=>{
