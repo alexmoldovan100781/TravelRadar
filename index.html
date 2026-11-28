@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#0b1220">
   <link rel="manifest" href="manifest.json">
-  <title>TravelRadar v2.5.61</title>
+  <title>TravelRadar v2.5.62</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <script>
     // v2.5.56 diagnostic: the browser's default "Script error." message
@@ -379,7 +379,7 @@ button{
 
 </head>
 <body>
-<header><div><h1><span class="brandMark">✦</span>TravelRadar</h1><div class="muted" style="color:#cbd5e1">Discover places worth saving ✨</div></div><span class="badge">v2.5.61</span></header>
+<header><div><h1><span class="brandMark">✦</span>TravelRadar</h1><div class="muted" style="color:#cbd5e1">Discover places worth saving ✨</div></div><span class="badge">v2.5.62</span></header>
 <main>
   <section class="card reel-url-card">
     <input id="url" class="input" placeholder="Paste Instagram or Facebook Reel URL…">
@@ -522,7 +522,8 @@ button{
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="anonymous"></script>
 <script>
 const KEY='travelradar_v1_places';
-const VERSION='v2.5.61';
+const VISIT_KEY='travelradar_v1_visit_meta';
+const VERSION='v2.5.62';
 window.TRAVELRADAR_AI_PROXY='https://travelradar-ai.alexandru1-moldovan.workers.dev';
 let cat='All', user=null, map, markers=[];
 let lastRenderedShownIds='';
@@ -657,6 +658,80 @@ function loadPlaces(){
 }
 
 let places=loadPlaces();
+
+// Visit reviews belong to this device/user, not to the shareable pin record.
+// They are stored separately from the pin collection and never exported.
+function pinVisitKey(pin){
+  if(pin.locationId) return 'loc:'+String(pin.locationId);
+  const url=String(pin.reelUrl||pin.url||pin.sourceUrl||'').trim();
+  if(url && url!=='#') return 'url:'+url;
+  if(Number.isFinite(Number(pin.lat)) && Number.isFinite(Number(pin.lng))){
+    return 'geo:'+Number(pin.lat).toFixed(5)+','+Number(pin.lng).toFixed(5);
+  }
+  return 'id:'+String(pin.id);
+}
+function loadVisitMetadata(){
+  try{
+    const value=JSON.parse(localStorage.getItem(VISIT_KEY)||'{}');
+    return value && typeof value==='object' && !Array.isArray(value) ? value : {};
+  }catch(_){return {};}
+}
+let visitMetadata=loadVisitMetadata();
+
+function applyLocalVisitMetadata(){
+  let migrated=false;
+  places.forEach(pin=>{
+    const key=pinVisitKey(pin);
+    if(!Object.prototype.hasOwnProperty.call(visitMetadata,key)){
+      // Migrate reviews created by older versions before removing them from pins.
+      const hasLegacy=!!pin.visited || !!pin.visitedAt ||
+        pin.visitRating!==null && pin.visitRating!==undefined ||
+        !!String(pin.visitNotes||'').trim();
+      if(hasLegacy){
+        visitMetadata[key]={
+          visited:!!pin.visited,
+          visitedAt:pin.visitedAt||null,
+          visitRating:pin.visitRating??null,
+          visitNotes:String(pin.visitNotes||'')
+        };
+        migrated=true;
+      }
+    }
+    const local=visitMetadata[key]||{};
+    pin.visited=!!local.visited;
+    pin.visitedAt=local.visitedAt||null;
+    pin.visitRating=Number.isInteger(Number(local.visitRating)) &&
+      Number(local.visitRating)>=1 && Number(local.visitRating)<=5
+        ? Number(local.visitRating) : null;
+    pin.visitNotes=String(local.visitNotes||'');
+  });
+  if(migrated || !localStorage.getItem(VISIT_KEY)){
+    try{localStorage.setItem(VISIT_KEY,JSON.stringify(visitMetadata));}catch(_){}
+  }
+}
+applyLocalVisitMetadata();
+
+function syncLocalVisitMetadata(){
+  places.forEach(pin=>{
+    visitMetadata[pinVisitKey(pin)]={
+      visited:!!pin.visited,
+      visitedAt:pin.visitedAt||null,
+      visitRating:pin.visitRating??null,
+      visitNotes:String(pin.visitNotes||'')
+    };
+  });
+  localStorage.setItem(VISIT_KEY,JSON.stringify(visitMetadata));
+}
+function pinForSharing(pin){
+  const copy={...pin};
+  delete copy.visited;
+  delete copy.visitedAt;
+  delete copy.visitRating;
+  delete copy.visitNotes;
+  return copy;
+}
+// Immediately migrate legacy visit fields out of the shareable pin collection.
+localStorage.setItem(KEY,JSON.stringify(places.map(pinForSharing)));
 window._travelRadarSavedSearch='';
 let pendingReel=null;
 let detectedLocation=null;
@@ -682,11 +757,15 @@ let travelRadarSavedSearch='';
 let lastRenderedSearch='';
 
 
-function save(){localStorage.setItem(KEY,JSON.stringify(places));render()}
+function persistPinsAndLocalVisits(){
+  syncLocalVisitMetadata();
+  localStorage.setItem(KEY,JSON.stringify(places.map(pinForSharing)));
+}
+function save(){persistPinsAndLocalVisits();render()}
 // Explicit bridge for the visit-review module (avoids relying on cross-script lexical scope).
 window.travelRadarVisitBridge={
   findPin(id){return places.find(p=>String(p.id)===String(id))||null;},
-  persist(){localStorage.setItem(KEY,JSON.stringify(places));lastRenderedSearch=null;render();}
+  persist(){persistPinsAndLocalVisits();lastRenderedSearch=null;render();}
 };
 
 // =====================================================
@@ -702,36 +781,48 @@ function setBackupStatus(message){
   if(el) el.textContent=message || '';
 }
 
-function exportPins(){
+async function exportPins(){
   try{
     const payload={
       app:'TravelRadar',
       version:VERSION,
       exportedAt:new Date().toISOString(),
-      places:places.map(p=>({...p}))
+      places:places.map(pinForSharing)
     };
-
-    const blob=new Blob(
-      [JSON.stringify(payload,null,2)],
-      {type:'application/json;charset=utf-8'}
-    );
-
-    const url=URL.createObjectURL(blob);
-    const a=document.createElement('a');
+    const json=JSON.stringify(payload,null,2);
     const stamp=new Date().toISOString().slice(0,10);
-    a.href=url;
-    a.download=`TravelRadar-pins-${stamp}.json`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(()=>URL.revokeObjectURL(url),1000);
+    const filename=`TravelRadar-pins-${stamp}.json`;
+    const blob=new Blob([json],{type:'application/json;charset=utf-8'});
+
+    // Prefer the browser's native local file picker where supported.
+    // iOS Safari and other browsers fall back to a regular local download.
+    if(window.showSaveFilePicker){
+      const handle=await window.showSaveFilePicker({
+        suggestedName:filename,
+        types:[{description:'TravelRadar JSON backup',accept:{'application/json':['.json']}}]
+      });
+      const writable=await handle.createWritable();
+      await writable.write(blob);
+      await writable.close();
+    }else{
+      const url=URL.createObjectURL(blob);
+      const a=document.createElement('a');
+      a.href=url;
+      a.download=filename;
+      a.style.display='none';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),2000);
+    }
 
     setBackupStatus(
-      `Backup exported: ${places.length} stored pin${places.length===1?'':'s'}.`
+      `Local backup ready: ${places.length} pin${places.length===1?'':'s'}. Visit marks and notes are kept private on this device.`
     );
   }catch(e){
-    setBackupStatus('Unable to export pins.');
-    alert('Unable to export pins.');
+    if(e && e.name==='AbortError') return;
+    setBackupStatus('Unable to save the local pins backup.');
+    alert('Unable to save the local pins backup. Please try again.');
   }
 }
 
@@ -756,7 +847,14 @@ function importPinsFile(input){
 
       const normalized=imported
         .filter(isPinLikeObject)
-        .map((p,i)=>normalizeStoredPin(p,i));
+        .map((p,i)=>{
+          const pin=normalizeStoredPin(p,i);
+          pin.visited=false;
+          pin.visitedAt=null;
+          pin.visitRating=null;
+          pin.visitNotes='';
+          return pin;
+        });
 
       if(!normalized.length){
         throw new Error('No valid pins found');
@@ -772,8 +870,7 @@ function importPinsFile(input){
       });
 
       places=merged;
-      localStorage.setItem(KEY,JSON.stringify(places));
-      render();
+      save();
 
       const added=places.length-before;
       setBackupStatus(
@@ -1461,7 +1558,7 @@ function onGeofencePosition(pos){
     }
   });
 
-  localStorage.setItem(KEY,JSON.stringify(places));
+  persistPinsAndLocalVisits();
   document.getElementById('locationStatus').textContent='Location detected';
 
   const radiusValue=document.getElementById('radius').value;
