@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#0b1220">
   <link rel="manifest" href="manifest.json">
-  <title>TravelRadar v2.5.60</title>
+  <title>TravelRadar v2.5.61</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <script>
     // v2.5.56 diagnostic: the browser's default "Script error." message
@@ -379,7 +379,7 @@ button{
 
 </head>
 <body>
-<header><div><h1><span class="brandMark">✦</span>TravelRadar</h1><div class="muted" style="color:#cbd5e1">Discover places worth saving ✨</div></div><span class="badge">v2.5.60</span></header>
+<header><div><h1><span class="brandMark">✦</span>TravelRadar</h1><div class="muted" style="color:#cbd5e1">Discover places worth saving ✨</div></div><span class="badge">v2.5.61</span></header>
 <main>
   <section class="card reel-url-card">
     <input id="url" class="input" placeholder="Paste Instagram or Facebook Reel URL…">
@@ -522,7 +522,7 @@ button{
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="anonymous"></script>
 <script>
 const KEY='travelradar_v1_places';
-const VERSION='v2.5.60';
+const VERSION='v2.5.61';
 window.TRAVELRADAR_AI_PROXY='https://travelradar-ai.alexandru1-moldovan.workers.dev';
 let cat='All', user=null, map, markers=[];
 let lastRenderedShownIds='';
@@ -1448,7 +1448,11 @@ function onGeofencePosition(pos){
     const d=distance(user.lat,user.lng,p.lat,p.lng);
     const radius=Number(p.notifyRadius||5);
 
-    if(d<=radius && !p.insideGeofence){
+    // A place marked as visited is no longer an actionable destination:
+    // keep its pin, rating and notes, but suppress future proximity alerts.
+    if(p.visited){
+      p.insideGeofence=false;
+    }else if(d<=radius && !p.insideGeofence){
       p.insideGeofence=true;
       firePlaceNotification(p,d,radius);
     }else if(d>radius*1.15){
@@ -3469,6 +3473,8 @@ button.secondary,
       if(!confirm('You rated this place but did not mark it as visited. Save the rating anyway?'))return;
     }
     pin.visited=visited;
+    // Clear any pending geofence state when this place is marked visited.
+    pin.insideGeofence=visited ? false : pin.insideGeofence;
     pin.visitRating=selectedRating;
     pin.visitNotes=notes;
     pin.visitedAt=visited ? (pin.visitedAt||new Date().toISOString()) : null;
