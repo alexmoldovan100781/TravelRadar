@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#0b1220">
   <link rel="manifest" href="manifest.json">
-  <title>TravelRadar v2.5.62</title>
+  <title>TravelRadar v2.5.63</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <script>
     // v2.5.56 diagnostic: the browser's default "Script error." message
@@ -379,7 +379,7 @@ button{
 
 </head>
 <body>
-<header><div><h1><span class="brandMark">✦</span>TravelRadar</h1><div class="muted" style="color:#cbd5e1">Discover places worth saving ✨</div></div><span class="badge">v2.5.62</span></header>
+<header><div><h1><span class="brandMark">✦</span>TravelRadar</h1><div class="muted" style="color:#cbd5e1">Discover places worth saving ✨</div></div><span class="badge">v2.5.63</span></header>
 <main>
   <section class="card reel-url-card">
     <input id="url" class="input" placeholder="Paste Instagram or Facebook Reel URL…">
@@ -523,7 +523,7 @@ button{
 <script>
 const KEY='travelradar_v1_places';
 const VISIT_KEY='travelradar_v1_visit_meta';
-const VERSION='v2.5.62';
+const VERSION='v2.5.63';
 window.TRAVELRADAR_AI_PROXY='https://travelradar-ai.alexandru1-moldovan.workers.dev';
 let cat='All', user=null, map, markers=[];
 let lastRenderedShownIds='';
@@ -1796,7 +1796,7 @@ function render(){
         <div class="visitReviewSummary">
           <span class="visitBadge">✓ Visited</span>
           ${p.visitRating ? `<span class="visitRating">${'★'.repeat(p.visitRating)}${'☆'.repeat(5-p.visitRating)}</span>` : ''}
-          ${p.visitedAt ? `<span class="muted">${escapeHtml(new Date(p.visitedAt).toLocaleDateString())}</span>` : ''}
+          ${p.visitedAt ? `<span class="muted">Visited on ${escapeHtml(new Date(p.visitedAt).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}))}</span>` : ''}
         </div>
         ${p.visitNotes ? `<div class="visitNotesPreview">${escapeHtml(p.visitNotes)}</div>` : ''}
       ` : ''}
@@ -1891,7 +1891,7 @@ function render(){
       const popupPlaceTitle =
         `<div class="travelRadarPopupPlaceTitle">${platformIconMarkup(p.platform)}<span class="travelRadarPopupSourceGap"></span><b class="travelRadarPopupPlaceTitleText">${escapeHtml(popupPlaceName)}</b></div>`;
       const popupVisitReview = p.visited
-        ? `<div class="visitReviewSummary"><span class="visitBadge">✓ Visited</span>${p.visitRating ? `<span class="visitRating">${'★'.repeat(p.visitRating)}${'☆'.repeat(5-p.visitRating)}</span>` : ''}</div>${p.visitNotes ? `<div class="visitNotesPreview">${escapeHtml(p.visitNotes)}</div>` : ''}`
+        ? `<div class="visitReviewSummary"><span class="visitBadge">✓ Visited</span>${p.visitedAt ? `<span class="muted">Visited on ${escapeHtml(new Date(p.visitedAt).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}))}</span>` : ''}${p.visitRating ? `<span class="visitRating">${'★'.repeat(p.visitRating)}${'☆'.repeat(5-p.visitRating)}</span>` : ''}</div>${p.visitNotes ? `<div class="visitNotesPreview">${escapeHtml(p.visitNotes)}</div>` : ''}`
         : '';
       const popupContent =
         `${popupThumbHtml}${popupPlaceTitle}${popupVisitReview}${popupDescription}${popupActions}`;
